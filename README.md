@@ -2,7 +2,6 @@
 
 # AdminForth example: AI Blog
 
-Touch it live: https://blog-demo.adminforth.dev/admin/
 
 
 [Blog post how to create and deploy it](https://adminforth.dev/blog/ai-blog/)
