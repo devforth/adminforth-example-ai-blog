@@ -1,6 +1,8 @@
 import AdminForth, { AdminForthDataTypes } from 'adminforth';
 import { randomUUID } from 'crypto';
 import UploadPlugin from '@adminforth/upload';
+import AdminForthAdapterS3Storage from '@adminforth/storage-adapter-amazon-s3';
+import ImageGenerationAdapterOpenAI from '@adminforth/image-generation-adapter-openai';
 
 const blockDemoUsers = async ({ record, adminUser, resource }) => {
   console.log('adminUser', adminUser.dbUser);
@@ -20,7 +22,7 @@ export default {
       name: 'id',
       primaryKey: true,
       fillOnCreate: () => randomUUID(),
-      showIn: ['list', 'filter', 'show'],
+      showIn: { edit: false, create: false },
     },
     {
       name: 'email',
@@ -35,7 +37,7 @@ export default {
     {
       name: 'createdAt',
       type: AdminForthDataTypes.DATETIME,
-      showIn: ['list', 'filter', 'show'],
+      showIn: { edit: false, create: false },
       fillOnCreate: () => (new Date()).toISOString(),
     },
     {
@@ -44,10 +46,10 @@ export default {
       required: { create: true },
       editingNote: { edit: 'Leave empty to keep password unchanged' },
       type: AdminForthDataTypes.STRING,
-      showIn: ['create', 'edit'],
+      showIn: { all: false, create: true, edit: true },
       masked: true,
     },
-    { name: 'passwordHash', backendOnly: true, showIn: [] },
+    { name: 'passwordHash', backendOnly: true, showIn: { all: false } },
     { 
       name: 'publicName',
       type: AdminForthDataTypes.STRING,
@@ -67,9 +69,9 @@ export default {
     edit: {
       beforeSave: [
         blockDemoUsers,
-        async ({ record, adminUser, resource}) => {
-            if (record.password) {
-                record.passwordHash = await AdminForth.Utils.generatePasswordHash(record.password);
+        async ({ updates }) => {
+            if (updates.password) {
+                updates.passwordHash = await AdminForth.Utils.generatePasswordHash(updates.password);
             }
             return { ok: true }
         },
@@ -82,24 +84,25 @@ export default {
   plugins: [
     new UploadPlugin({
       pathColumnName: 'avatar',
-      s3Bucket: process.env.AWS_S3_BUCKET,
-      s3Region: process.env.AWS_S3_REGION,
+      storageAdapter: new AdminForthAdapterS3Storage({
+        bucket: process.env.AWS_S3_BUCKET as string,
+        region: process.env.AWS_S3_REGION as string,
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID as string,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY as string,
+        s3ACL: 'public-read', // ACL which will be set to uploaded file
+        strictContentType: true,
+      }),
       allowedFileExtensions: ['jpg', 'jpeg', 'png', 'gif', 'webm','webp'],
       maxFileSize: 1024 * 1024 * 20, // 20MB
-      s3AccessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      s3SecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-      s3ACL: 'public-read', // ACL which will be set to uploaded file
-      s3Path: (
+      filePath: (
         { originalFilename, originalExtension }: {originalFilename: string, originalExtension: string }
       ) => `user-avatars/${new Date().getFullYear()}/${randomUUID()}/${originalFilename}.${originalExtension}`,
       generation: {
-        provider: 'openai-dall-e',
         countToGenerate: 2,
-        openAiOptions: {
-          model: 'dall-e-3',
-          size: '1024x1024',
-          apiKey: process.env.OPENAI_API_KEY,
-        },
+        adapter: new ImageGenerationAdapterOpenAI({
+          openAiApiKey: process.env.OPENAI_API_KEY as string,
+        }),
+        outputSize: '1024x1024',
         rateLimit: {
           limit: '5/2d', // up to 10 times per 2 days
           errorMessage: 'For demo purposes, you can only generate 10 images per 2 days.',

@@ -2,6 +2,7 @@
 import { AdminForthDataTypes } from 'adminforth';
 import { randomUUID } from 'crypto';
 import UploadPlugin from '@adminforth/upload';
+import AdminForthAdapterS3Storage from '@adminforth/storage-adapter-amazon-s3';
 
 const blockDemoUsers = async ({ record, adminUser, resource }) => {
   if (adminUser.dbUser.email.includes('demo')) {
@@ -19,11 +20,13 @@ export default {
     {
       name: 'id',
       primaryKey: true,
+      showIn: { edit: false, create: false },
       fillOnCreate: () => randomUUID(),
     },
     {
       name: 'createdAt',
       type: AdminForthDataTypes.DATETIME,
+      showIn: { edit: false, create: false },
       fillOnCreate: () => (new Date()).toISOString(),
     },
     {
@@ -36,7 +39,7 @@ export default {
       foreignResource: {
         resourceId: 'post',
       },
-      showIn: ['list', 'filter', 'show'],
+      showIn: { edit: false, create: false },
     },
     {
       name: 'resourceId',
@@ -45,14 +48,17 @@ export default {
   plugins: [
     new UploadPlugin({
       pathColumnName: 'img',
-      s3Bucket: process.env.AWS_S3_BUCKET,
-      s3Region: process.env.AWS_S3_REGION,
+      storageAdapter: new AdminForthAdapterS3Storage({
+        bucket: process.env.AWS_S3_BUCKET as string,
+        region: process.env.AWS_S3_REGION as string,
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID as string,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY as string,
+        s3ACL: 'public-read', // ACL which will be set to uploaded file
+        strictContentType: true,
+      }),
       allowedFileExtensions: ['jpg', 'jpeg', 'png', 'gif', 'webm','webp'],
       maxFileSize: 1024 * 1024 * 20, // 20MB
-      s3AccessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      s3SecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-      s3ACL: 'public-read', // ACL which will be set to uploaded file
-      s3Path: (
+      filePath: (
         { originalFilename, originalExtension }: {originalFilename: string, originalExtension: string }
       ) => `post-content/${new Date().getFullYear()}/${randomUUID()}/${originalFilename}.${originalExtension}`,
     }),

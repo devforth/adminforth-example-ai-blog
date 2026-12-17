@@ -2,7 +2,10 @@ import { AdminUser, AdminForthDataTypes } from 'adminforth';
 import { randomUUID } from 'crypto';
 import UploadPlugin from '@adminforth/upload';
 import RichEditorPlugin from '@adminforth/rich-editor';
-import ChatGptPlugin from '@adminforth/chat-gpt';
+import TextCompletePlugin from '@adminforth/text-complete';
+import AdminForthAdapterS3Storage from '@adminforth/storage-adapter-amazon-s3';
+import ImageGenerationAdapterOpenAI from '@adminforth/image-generation-adapter-openai';
+import CompletionAdapterOpenAIResponses from '@adminforth/completion-adapter-openai-responses';
 import slugify from 'slugify';
 
 
@@ -23,32 +26,35 @@ export default {
       name: 'id',
       primaryKey: true,
       fillOnCreate: () => randomUUID(),
-      showIn: ['filter', 'show'],
+      showIn: { list: false, edit: false, create: false },
     },
     {
       name: 'title',
       required: true,
-      showIn: ['list', 'create', 'edit', 'filter', 'show'],
+      showIn: { all: true },
       maxLength: 255,
       minLength: 3,
       type: AdminForthDataTypes.STRING,
     },
     {
       name: 'picture',
-      showIn: ['list', 'create', 'edit', 'filter', 'show'],
+      showIn: { all: true },
     },
     {
       name: 'slug',
-      showIn: ['filter', 'show'],
+      showIn: { list: false, edit: false, create: false },
     },
     {
       name: 'content',
-      showIn: ['create', 'edit', 'filter', 'show'],
-      type: AdminForthDataTypes.RICHTEXT,
+      showIn: { list: false },
+      type: AdminForthDataTypes.TEXT,
+      components: {
+        show: '@/renderers/RichText.vue',
+      },
     },
     {
       name: 'createdAt',
-      showIn: ['list', 'filter', 'show',],
+      showIn: { edit: false, create: false },
       fillOnCreate: () => (new Date()).toISOString(),
     },
     {
@@ -60,7 +66,7 @@ export default {
       foreignResource: {
         resourceId: 'user',
       },
-      showIn: ['filter', 'show'],
+      showIn: { list: false, edit: false, create: false },
       fillOnCreate: ({ adminUser }: { adminUser: AdminUser }) => {
         return adminUser.dbUser.id;
       }
@@ -79,9 +85,9 @@ export default {
     edit: {
       beforeSave: [
         blockDemoUsers,
-        async ({ record, adminUser }: { record: any, adminUser: AdminUser }) => {
-          if (record.title) {
-            record.slug = slugify(record.title, { lower: true });
+        async ({ updates }: { updates: any }) => {
+          if (updates.title) {
+            updates.slug = slugify(updates.title, { lower: true });
           }
           return { ok: true };
         },
@@ -94,25 +100,26 @@ export default {
   plugins: [
     new UploadPlugin({
       pathColumnName: 'picture',
-      s3Bucket: process.env.AWS_S3_BUCKET,
-      s3Region: process.env.AWS_S3_REGION,
+      storageAdapter: new AdminForthAdapterS3Storage({
+        bucket: process.env.AWS_S3_BUCKET as string,
+        region: process.env.AWS_S3_REGION as string,
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID as string,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY as string,
+        s3ACL: 'public-read', // ACL which will be set to uploaded file
+        strictContentType: true,
+      }),
       allowedFileExtensions: ['jpg', 'jpeg', 'png', 'gif', 'webm','webp'],
       maxFileSize: 1024 * 1024 * 20, // 20MB
-      s3AccessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      s3SecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-      s3ACL: 'public-read', // ACL which will be set to uploaded file
-      s3Path: (
+      filePath: (
         { originalFilename, originalExtension }: {originalFilename: string, originalExtension: string }
       ) => `post-previews/${new Date().getFullYear()}/${randomUUID()}/${originalFilename}.${originalExtension}`,
       generation: {
-        provider: 'openai-dall-e',
         countToGenerate: 2,
-        openAiOptions: {
-          model: 'dall-e-3',
-          size: '1792x1024',
-          apiKey: process.env.OPENAI_API_KEY,
-        },
-        fieldsForContext: ['title'],
+        adapter: new ImageGenerationAdapterOpenAI({
+          openAiApiKey: process.env.OPENAI_API_KEY as string,
+        }),
+        outputSize: '1536x1024',
+        generationPrompt: 'Generate a picture for a blog post titled "{{title}}"',
         rateLimit: {
           limit: '5/2d', // up to 10 times per 2 days
           errorMessage: 'For demo purposes, you can only generate 10 images per 2 days.',
@@ -122,11 +129,9 @@ export default {
     new RichEditorPlugin({
       htmlFieldName: 'content',
       completion: {
-        provider: 'openai-chat-gpt',
-        params: {
-          apiKey: process.env.OPENAI_API_KEY,
-          model: 'gpt-4o',
-        },
+        adapter: new CompletionAdapterOpenAIResponses({
+          openAiApiKey: process.env.OPENAI_API_KEY as string,
+        }),
         expert: {
           debounceTime: 250,
         },
@@ -141,10 +146,11 @@ export default {
         attachmentResourceIdFieldName: 'resourceId',
       },
     }),
-    new ChatGptPlugin({
-      openAiApiKey: process.env.OPENAI_API_KEY,
-      model: 'gpt-4o',
+    new TextCompletePlugin({
       fieldName: 'title',
+      adapter: new CompletionAdapterOpenAIResponses({
+        openAiApiKey: process.env.OPENAI_API_KEY as string,
+      }),
       expert: {
         debounceTime: 250,
       },

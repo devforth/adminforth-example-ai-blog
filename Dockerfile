@@ -1,7 +1,8 @@
-FROM node:20-alpine
+FROM node:24-alpine
 EXPOSE 3500
 WORKDIR /app
-RUN apk add --no-cache supervisor
+# make and g++: npm compiles better-sqlite3 from its binding.gyp on install
+RUN apk add --no-cache supervisor make g++
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY seo/package.json seo/package-lock.json seo/

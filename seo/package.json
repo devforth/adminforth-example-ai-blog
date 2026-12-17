@@ -10,11 +10,11 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "nuxt": "^3.13.0",
-    "vue": "latest",
-    "vue-router": "latest"
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.47",
+    "vue-router": "^5.7.2"
   },
   "devDependencies": {
-    "sass-embedded": "^1.79.4"
+    "sass-embedded": "^2.1.0"
   }
 }
